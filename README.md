@@ -17,6 +17,8 @@ The script builds a release ARM64 executable, creates **`dist/MacOCR.app`**, and
 
 To launch it again, double-click **`dist/MacOCR.app`** or run `open dist/MacOCR.app` from this directory. You can also copy the app to your Applications folder. Quit the running app before rebuilding or replacing it.
 
+To start MacOCR when you sign in, open its menu bar icon and select **Open at Login**. A checkmark means it is enabled. Select it again to turn it off. If macOS requests approval, enable MacOCR in the Login Items settings that open.
+
 ## Using the app
 
 Its OCR icon appears in the menu bar near the clock, with no window or Dock icon. Left-click or right-click it to open the menu:

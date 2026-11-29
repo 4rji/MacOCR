@@ -3,6 +3,7 @@ import XCTest
 @testable import MacOCR
 
 final class ClipboardMonitorTests: XCTestCase {
+    @MainActor
     func testTextToRecordDecision() {
         func snap(_ string: String?, concealed: Bool = false, transient: Bool = false) -> ClipboardSnapshot {
             ClipboardSnapshot(changeCount: 1, string: string, isConcealed: concealed, isTransient: transient)

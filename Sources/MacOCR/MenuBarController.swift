@@ -1,4 +1,5 @@
 import AppKit
+import ServiceManagement
 
 enum OCRStatus {
     case ready, selecting, recognizing, typing, error
@@ -25,7 +26,7 @@ enum OCRStatus {
 }
 
 @MainActor
-final class MenuBarController: NSObject {
+final class MenuBarController: NSObject, NSMenuDelegate {
     let menu = NSMenu()
     private let statusItem: NSStatusItem
     private let onCapture: () -> Void
@@ -35,6 +36,7 @@ final class MenuBarController: NSObject {
     private let onClear: () -> Void
     private let onTogglePause: () -> Void
     private let timeFormatter: DateFormatter
+    private lazy var loginItem = item("Open at Login", action: #selector(toggleLoginItem))
 
     init(onCapture: @escaping () -> Void, onQuit: @escaping () -> Void,
          onMode: @escaping (OCRMode) -> Void, onCopy: @escaping (UUID) -> Void,
@@ -50,6 +52,7 @@ final class MenuBarController: NSObject {
         timeFormatter.dateFormat = "HH:mm"
         super.init()
         menu.autoenablesItems = false
+        menu.delegate = self
         statusItem.menu = menu
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
         statusItem.button?.setAccessibilityLabel("MacOCR")
@@ -62,7 +65,8 @@ final class MenuBarController: NSObject {
         statusItem.button?.image = image
         // A readable fallback keeps the service visible if an SF Symbol is unavailable.
         statusItem.button?.title = image == nil ? "OCR" : ""
-        statusItem.button?.toolTip = [status.title, message].compactMap { $0 }.joined(separator: "\n")
+        // Keep status details in the menu and available to VoiceOver without a floating tooltip.
+        statusItem.button?.setAccessibilityHelp([status.title, message].compactMap { $0 }.joined(separator: "\n"))
         menu.removeAllItems()
         menu.addItem(label(status.title))
         if let message, !message.isEmpty {
@@ -110,12 +114,47 @@ final class MenuBarController: NSObject {
             menu.addItem(row)
         }
         menu.addItem(.separator())
+        if Bundle.main.bundleIdentifier == "com.macocr.app" {
+            menu.addItem(loginItem)
+            updateLoginItem()
+        }
         let quit = item("Quit MacOCR", action: #selector(quitApp))
         quit.keyEquivalent = "q"
         menu.addItem(quit)
     }
 
     func remove() { NSStatusBar.system.removeStatusItem(statusItem) }
+
+    func menuNeedsUpdate(_ menu: NSMenu) {
+        if loginItem.menu === menu { updateLoginItem() }
+    }
+
+    private func updateLoginItem() {
+        let status = SMAppService.mainApp.status
+        loginItem.title = status == .requiresApproval ? "Allow Open at Login in System Settings…" : "Open at Login"
+        loginItem.state = status == .enabled ? .on : .off
+    }
+
+    @objc private func toggleLoginItem() {
+        let service = SMAppService.mainApp
+        do {
+            switch service.status {
+            case .enabled:
+                try service.unregister()
+            case .requiresApproval:
+                SMAppService.openSystemSettingsLoginItems()
+            default:
+                try service.register()
+                if service.status == .requiresApproval { SMAppService.openSystemSettingsLoginItems() }
+            }
+        } catch {
+            let alert = NSAlert()
+            alert.messageText = "Could not change Open at Login"
+            alert.informativeText = error.localizedDescription
+            alert.runModal()
+        }
+        updateLoginItem()
+    }
 
     private func item(_ title: String, action: Selector) -> NSMenuItem {
         let item = NSMenuItem(title: title, action: action, keyEquivalent: "")
