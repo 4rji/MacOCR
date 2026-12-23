@@ -42,6 +42,34 @@ final class MenuBarControllerTests: XCTestCase {
     }
 
     @MainActor
+    func testTroubleshootingShowsPermissionStateAndOpensSettings() async throws {
+        var granted = false
+        var calls: [String] = []
+        let permission = AppPermission(name: "Screen Recording", purpose: "", isGranted: { granted },
+                                       request: { calls.append("request") }, openSettings: { calls.append("open") })
+        let controller = MenuBarController(onCapture: {}, onQuit: {}, onMode: { _ in }, onCopy: { _ in }, onClear: {},
+                                           onTogglePause: {}, permissions: [permission])
+        defer { controller.remove() }
+        // Rebuilding twice must not duplicate or drop the reused item.
+        for _ in 0..<2 {
+            controller.update(status: .ready, busy: false, mode: .normal, history: [], clipboardPaused: false, message: nil)
+        }
+        let roots = controller.menu.items.filter { $0.title.hasPrefix("Troubleshooting") }
+        XCTAssertEqual(roots.map(\.title), ["Troubleshooting — Permission Needed"])
+        let submenu = try XCTUnwrap(roots.first?.submenu)
+        XCTAssertEqual(submenu.items.map(\.title), ["Allow Screen Recording…"])
+        submenu.performActionForItem(at: 0)
+        XCTAssertEqual(calls, ["request", "open"])
+
+        granted = true
+        controller.menuNeedsUpdate(controller.menu)
+        XCTAssertEqual(roots.first?.title, "Troubleshooting")
+        XCTAssertEqual(submenu.items.first?.state, .on)
+        submenu.performActionForItem(at: 0)
+        XCTAssertEqual(calls, ["request", "open", "open"])
+    }
+
+    @MainActor
     func testModeSelectionDispatchesNativeAction() async throws {
         var chosen: OCRMode?
         let controller = MenuBarController(onCapture: {}, onQuit: {}, onMode: { chosen = $0 }, onCopy: { _ in }, onClear: {}, onTogglePause: {})

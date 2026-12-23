@@ -39,7 +39,7 @@ struct KeyboardTyper: Sendable {
         // rebuilds lose the grant even though System Settings still lists it.
         guard CGPreflightPostEventAccess() else {
             _ = CGRequestPostEventAccess()
-            throw MacOCRError.message("Accessibility permission is missing, so keystrokes cannot be typed. Enable MacOCR (or the launching terminal) in System Settings > Privacy & Security > Accessibility, then try again. After rebuilding the app, remove and re-add it there.")
+            throw MacOCRError.message("Accessibility permission is missing; nothing was typed. Use Troubleshooting in the MacOCR menu, or enable MacOCR (or the launching terminal) in System Settings > Privacy & Security > Accessibility (System & App Protection Override on recent macOS), then try again. After rebuilding the app, remove and re-add it there.")
         }
         // TISCopyCurrentKeyboardLayoutInputSource / TISGetInputSourceProperty
         // (TSM/HIToolbox) assert they run on the main thread and trap (SIGTRAP)

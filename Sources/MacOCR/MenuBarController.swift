@@ -36,11 +36,15 @@ final class MenuBarController: NSObject, NSMenuDelegate {
     private let onClear: () -> Void
     private let onTogglePause: () -> Void
     private let timeFormatter: DateFormatter
+    private let permissions: [AppPermission]
+    private lazy var troubleshootingItem = makeTroubleshootingItem()
     private lazy var loginItem = item("Open at Login", action: #selector(toggleLoginItem))
 
     init(onCapture: @escaping () -> Void, onQuit: @escaping () -> Void,
          onMode: @escaping (OCRMode) -> Void, onCopy: @escaping (UUID) -> Void,
-         onClear: @escaping () -> Void, onTogglePause: @escaping () -> Void) {
+         onClear: @escaping () -> Void, onTogglePause: @escaping () -> Void,
+         permissions: [AppPermission] = AppPermission.all) {
+        self.permissions = permissions
         self.onCapture = onCapture
         self.onQuit = onQuit
         self.onMode = onMode
@@ -114,6 +118,8 @@ final class MenuBarController: NSObject, NSMenuDelegate {
             menu.addItem(row)
         }
         menu.addItem(.separator())
+        menu.addItem(troubleshootingItem)
+        updatePermissions()
         if Bundle.main.bundleIdentifier == "com.macocr.app" {
             menu.addItem(loginItem)
             updateLoginItem()
@@ -127,6 +133,40 @@ final class MenuBarController: NSObject, NSMenuDelegate {
 
     func menuNeedsUpdate(_ menu: NSMenu) {
         if loginItem.menu === menu { updateLoginItem() }
+        // Permissions change in System Settings, so re-read them on every open.
+        if troubleshootingItem.menu === menu { updatePermissions() }
+    }
+
+    private func makeTroubleshootingItem() -> NSMenuItem {
+        let submenu = NSMenu()
+        submenu.autoenablesItems = false
+        for (index, permission) in permissions.enumerated() {
+            let row = item(permission.name, action: #selector(openPermission(_:)))
+            row.tag = index
+            row.toolTip = permission.purpose + " Click to open its list in System Settings."
+            submenu.addItem(row)
+        }
+        let root = NSMenuItem(title: "Troubleshooting", action: nil, keyEquivalent: "")
+        root.submenu = submenu
+        return root
+    }
+
+    private func updatePermissions() {
+        var missing = false
+        for row in troubleshootingItem.submenu?.items ?? [] {
+            let permission = permissions[row.tag]
+            let granted = permission.isGranted()
+            row.title = granted ? "\(permission.name): Allowed" : "Allow \(permission.name)…"
+            row.state = granted ? .on : .off
+            if !granted { missing = true }
+        }
+        troubleshootingItem.title = missing ? "Troubleshooting — Permission Needed" : "Troubleshooting"
+    }
+
+    @objc private func openPermission(_ sender: NSMenuItem) {
+        let permission = permissions[sender.tag]
+        if !permission.isGranted() { permission.request() }
+        permission.openSettings()
     }
 
     private func updateLoginItem() {
