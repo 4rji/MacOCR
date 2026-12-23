@@ -1,6 +1,7 @@
 import Foundation
 import Vision
 import ImageIO
+import CoreText
 
 struct OCRWord: Sendable {
     let text: String
@@ -26,6 +27,34 @@ struct OCREngine: Sendable {
               let image = CGImageSourceCreateImageAtIndex(source, 0, nil) else {
             throw MacOCRError.message("Screenshot is missing, unreadable, or not a valid image.")
         }
+        return try recognize(image: image, mode: mode)
+    }
+
+    /// Recognizes one rendered line so macOS compiles its Vision models now
+    /// instead of during the first capture. The compiled models are cached on
+    /// disk per app identity and macOS build, so this costs ~20 s after a first
+    /// run or a macOS update and a few milliseconds otherwise. The image must
+    /// contain text: a blank one compiles the detector but not the recognizer.
+    /// Returns whether the line was read.
+    @discardableResult
+    func warmUp() -> Bool {
+        let width = 480, height = 120
+        guard let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8,
+                                      bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else { return false }
+        context.setFillColor(CGColor(gray: 1, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        let font = CTFontCreateWithName("Helvetica" as CFString, 36, nil)
+        let text = NSAttributedString(string: "MacOCR warm up 123",
+                                      attributes: [NSAttributedString.Key(kCTFontAttributeName as String): font])
+        context.textPosition = CGPoint(x: 20, y: 45)
+        CTLineDraw(CTLineCreateWithAttributedString(text), context)
+        guard let image = context.makeImage(),
+              let fragments = try? recognize(image: image, mode: .normal) else { return false }
+        return !fragments.isEmpty
+    }
+
+    private func recognize(image: CGImage, mode: OCRMode) throws -> [OCRFragment] {
         let request = VNRecognizeTextRequest()
         request.recognitionLevel = .accurate
         request.automaticallyDetectsLanguage = true

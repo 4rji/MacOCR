@@ -73,6 +73,11 @@ final class OCREngineTests: XCTestCase {
         XCTAssertTrue(try OCREngine().recognize(imageURL: url, mode: .normal).isEmpty)
     }
 
+    func testWarmUpImageContainsRecognizableText() {
+        // A blank warm-up image would leave the recognizer model uncompiled.
+        XCTAssertTrue(OCREngine().warmUp())
+    }
+
     func testUnreadableImage() {
         XCTAssertThrowsError(try OCREngine().recognize(imageURL: URL(fileURLWithPath: "/private/tmp/MacOCR-nonexistent-\(UUID().uuidString).png"), mode: .normal))
     }

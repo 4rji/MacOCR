@@ -80,6 +80,9 @@ private final class OCRService {
                                              id: 3, description: "Option + Shift + 1") { [weak self] in self?.triggerTypeTable() }
             try tableTypist.register()
             tableTypeHotkey = tableTypist
+            // Pay any Vision model compilation now, off the main thread, rather
+            // than making the first capture wait for it.
+            DispatchQueue.global(qos: .utility).async { OCREngine().warmUp() }
             if showsMenuBar {
                 menuBar = MenuBarController(
                     onCapture: { [weak self] in self?.trigger() },
