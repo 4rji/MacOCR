@@ -34,6 +34,13 @@ struct KeyboardTyper: Sendable {
     }
 
     func type(_ text: String) async throws {
+        // Without this permission macOS silently drops posted events, so the
+        // caller would report success while nothing was typed. Ad-hoc signed
+        // rebuilds lose the grant even though System Settings still lists it.
+        guard CGPreflightPostEventAccess() else {
+            _ = CGRequestPostEventAccess()
+            throw MacOCRError.message("Accessibility permission is missing, so keystrokes cannot be typed. Enable MacOCR (or the launching terminal) in System Settings > Privacy & Security > Accessibility, then try again. After rebuilding the app, remove and re-add it there.")
+        }
         // TISCopyCurrentKeyboardLayoutInputSource / TISGetInputSourceProperty
         // (TSM/HIToolbox) assert they run on the main thread and trap (SIGTRAP)
         // otherwise, so the layout-derived key map must be built here, before the
@@ -137,22 +144,24 @@ struct KeyboardTyper: Sendable {
         }
     }
 
-    private static func controlKeyCode(for character: Character) -> CGKeyCode? {
-        switch character {
-        case "\t": return 48 // kVK_Tab
-        case "\n", "\r": return 36 // kVK_Return
-        default: return nil
-        }
+    static func controlKeyCode(for character: Character) -> CGKeyCode? {
+        if character == "\t" { return 48 } // kVK_Tab
+        // isNewline, not == "\n": Swift folds "\r\n" into a single Character
+        // that equals neither "\r" nor "\n", so CRLF text lost its line breaks.
+        return character.isNewline ? 36 : nil // kVK_Return
     }
 
     /// Builds a map from each printable-ASCII character (including space) to the
     /// virtual keycode and Shift state that produce it on the *currently active*
     /// keyboard layout, so the fix works on non-US layouts too. Derived by
     /// asking UCKeyTranslate what glyph each keycode emits with and without
-    /// Shift, then inverting that into character → keystroke.
+    /// Shift, then inverting that into character → keystroke. Dead keys
+    /// (` ^ on Spanish, ' " on US International) are left out: pressing one
+    /// types nothing and then merges with the next letter ("`a" became "à"),
+    /// so those characters take the Unicode-string path instead.
     @MainActor
-    private static func asciiKeyMap() -> [Character: (keyCode: CGKeyCode, shift: Bool)] {
-        guard let inputSource = TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
+    static func asciiKeyMap(inputSource: TISInputSource? = nil) -> [Character: (keyCode: CGKeyCode, shift: Bool)] {
+        guard let inputSource = inputSource ?? TISCopyCurrentKeyboardLayoutInputSource()?.takeRetainedValue(),
               let layoutPtr = TISGetInputSourceProperty(inputSource, kTISPropertyUnicodeKeyLayoutData) else {
             return [:]
         }
@@ -173,15 +182,16 @@ struct KeyboardTyper: Sendable {
                     let status = UCKeyTranslate(
                         keyLayout,
                         UInt16(keyCode),
-                        UInt16(kUCKeyActionDisplay),
+                        UInt16(kUCKeyActionDown),
                         modifierState,
                         keyboardType,
-                        OptionBits(kUCKeyTranslateNoDeadKeysBit),
+                        0,
                         &deadKeyState,
                         chars.count,
                         &length,
                         &chars)
-                    guard status == noErr, length == 1 else { continue }
+                    // A dead key yields no character and a pending dead-key state.
+                    guard status == noErr, length == 1, deadKeyState == 0 else { continue }
                     let scalarValue = UInt32(chars[0])
                     // Printable ASCII, 0x20 (space) through 0x7E (~).
                     guard scalarValue >= 0x20, scalarValue <= 0x7E,

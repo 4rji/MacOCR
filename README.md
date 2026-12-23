@@ -72,6 +72,8 @@ Normal formatting is the default. Code spacing is approximate. Use `--once --mod
 
 Allow the requesting terminal or MacOCR in **System Settings → Privacy & Security → Screen Recording** (or **Screen & System Audio Recording**), then restart it. Select without holding Control. Empty or canceled captures leave your clipboard unchanged.
 
+Typing the clipboard (**Option + Shift + 2** / **Option + Shift + 1**) also needs **Accessibility** permission for MacOCR or the launching terminal. The app is signed ad hoc, so after each rebuild remove and re-add it in both lists.
+
 The app bundle may need its own Screen Recording permission even if the terminal was already authorized. [Additional details and LaunchAgent setup](docs/REFERENCE.md).
 
 ## Tests and troubleshooting

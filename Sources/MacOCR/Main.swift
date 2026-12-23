@@ -187,7 +187,7 @@ private final class OCRService {
             return
         }
         guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
-            log("Clipboard is empty or does not contain text.")
+            report("Clipboard is empty or does not contain text.")
             return
         }
         typeText(text)
@@ -200,18 +200,29 @@ private final class OCRService {
             return
         }
         guard let clipboardText = NSPasteboard.general.string(forType: .string), !clipboardText.isEmpty else {
-            log("Clipboard is empty or does not contain text.")
+            report("Clipboard is empty or does not contain text.")
             return
         }
         guard let text = MarkdownTableConverter.tsv(from: clipboardText) else {
-            log("Clipboard does not contain a markdown table (expected '|' columns and a '---' separator row).")
+            report("Clipboard does not contain a markdown table (expected '|' columns and a '---' separator row).")
             return
         }
         typeText(text)
     }
 
+    /// Hotkey outcomes that start no operation. The menu is the only feedback
+    /// channel in the app bundle, where stderr is not visible.
+    private func report(_ message: String) {
+        statusMessage = message
+        log(message)
+        refreshMenu()
+    }
+
     private func typeText(_ text: String) {
         let needsConfirmation = text.count > KeyboardTyper.confirmationThreshold
+        // Claim the operation before the alert: its modal loop keeps delivering
+        // hotkeys and menu actions, which could stack alerts or start a capture.
+        busy = true
         if needsConfirmation {
             let previousApp = NSWorkspace.shared.frontmostApplication
             let alert = NSAlert()
@@ -221,12 +232,12 @@ private final class OCRService {
             alert.addButton(withTitle: "Cancel")
             NSApplication.shared.activate(ignoringOtherApps: true)
             guard alert.runModal() == .alertFirstButtonReturn else {
-                log("Typing canceled; clipboard unchanged.")
+                busy = false
+                report("Typing canceled; clipboard unchanged.")
                 return
             }
             previousApp?.activate(options: [])
         }
-        busy = true
         status = .typing
         statusMessage = "Typing \(text.count) characters…"
         refreshMenu()
